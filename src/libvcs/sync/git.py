@@ -812,11 +812,11 @@ class GitSync(BaseSync):
         """
         config = self._submodule_config()
 
-        def update(path: list[StrPath] | None = None) -> None:
+        def update(path: list[StrPath] | None = None, recursive: bool = True) -> None:
             self.cmd.submodule.update(
                 path=path,
                 init=True,
-                recursive=True,
+                recursive=recursive,
                 depth=depth,
                 _filter=_filter,
                 config=config,
@@ -833,7 +833,11 @@ class GitSync(BaseSync):
             self._unlink_empty_submodules()
             for path in downloaded:
                 with contextlib.suppress(exc.CommandError):
-                    update([path])
+                    update([path], recursive=False)
+                if (path / ".git").exists():
+                    child = GitSync(url=self.url, path=path, options=self.options)
+                    with contextlib.suppress(exc.CommandError):
+                        child._update_submodules(_filter=_filter, depth=depth)
             self._unlink_empty_submodules()
             raise
 

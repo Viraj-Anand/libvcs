@@ -2918,6 +2918,34 @@ def test_update_moves_on_while_a_submodule_is_gone(
         assert result.ok, result.errors
 
 
+def test_update_moves_on_while_a_nested_submodule_is_gone(
+    submodule_remotes: SubmoduleRemotes, tmp_path: pathlib.Path
+) -> None:
+    """A missing submodule in a submodule does not leave its siblings empty."""
+    _, _, _, commit = submodule_remotes
+    inner, good, gone = (tmp_path / name for name in ("inner", "good", "gone"))
+    for path in (good, gone):
+        run(["git", "init", str(path)])
+        commit(path, "one")
+    run(["git", "init", str(inner)])
+    for child in (gone, good):
+        run(["git", "submodule", "add", str(child), child.name], cwd=inner)
+    commit(inner, "with submodules")
+    outer = tmp_path / "outer"
+    run(["git", "init", str(outer)])
+    run(["git", "submodule", "add", str(inner), "inner"], cwd=outer)
+    commit(outer, "with a submodule")
+    gone.rename(tmp_path / "away")
+    repo = GitSync(url=str(outer), path=tmp_path / "checkout")
+    repo.obtain()
+
+    result = repo.update_repo()
+
+    [error] = result.errors
+    assert error.step == "submodule-update"
+    assert (repo.path / "inner" / "good" / "file").is_file()
+
+
 @pytest.mark.parametrize("change", ["file", "edit", "commit", "delete"])
 def test_submodule_with_changes_still_stops_an_update(
     submodule_remotes: SubmoduleRemotes,
